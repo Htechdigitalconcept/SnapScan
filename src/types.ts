@@ -5,9 +5,18 @@ export interface Point {
 
 export type FilterMode = 'original' | 'magic' | 'bw' | 'grayscale' | 'crisp';
 
+export type ThemeMode = 'dark' | 'light';
+
 export interface SmartEntity {
   type: 'email' | 'phone' | 'url' | 'date' | 'amount';
   value: string;
+}
+
+export interface SignaturePlacement {
+  dataUrl: string; // Transparent PNG of signature
+  x: number; // Normalized 0..1 center X on processed image
+  y: number; // Normalized 0..1 center Y on processed image
+  scale: number; // Relative width ratio (e.g. 0.15 .. 0.65)
 }
 
 export interface ScanPage {
@@ -19,6 +28,7 @@ export interface ScanPage {
   rotation: number; // 0, 90, 180, 270
   brightness: number; // -50 to +50
   contrast: number; // -50 to +50
+  signature?: SignaturePlacement;
   ocrText: string;
   ocrConfidence?: number;
   ocrLang: string;

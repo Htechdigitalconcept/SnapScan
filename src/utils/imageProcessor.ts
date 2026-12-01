@@ -1,4 +1,4 @@
-import type { FilterMode, Point } from '../types';
+import type { FilterMode, Point, SignaturePlacement } from '../types';
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -278,6 +278,7 @@ export async function processScanImage(
     rotation: number;
     brightness: number;
     contrast: number;
+    signature?: SignaturePlacement;
     maxDimension?: number;
   }
 ): Promise<string> {
@@ -417,6 +418,23 @@ export async function processScanImage(
     options.contrast !== 0
   ) {
     applyDocumentFilter(finalCanvas, options.filter, options.brightness, options.contrast);
+  }
+
+  // Composite Digital Signature if placed on this page
+  if (options.signature && options.signature.dataUrl) {
+    try {
+      const sigImg = await loadImage(options.signature.dataUrl);
+      const fCtx = finalCanvas.getContext('2d');
+      if (fCtx && sigImg.width > 0 && sigImg.height > 0) {
+        const sigW = finalCanvas.width * options.signature.scale;
+        const sigH = sigW * (sigImg.height / sigImg.width);
+        const drawX = options.signature.x * finalCanvas.width - sigW / 2;
+        const drawY = options.signature.y * finalCanvas.height - sigH / 2;
+        fCtx.drawImage(sigImg, drawX, drawY, sigW, sigH);
+      }
+    } catch {
+      // ignore signature draw failure
+    }
   }
 
   return finalCanvas.toDataURL('image/jpeg', 0.92);

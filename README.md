@@ -1,42 +1,24 @@
-# SnapScan AI — $0 AI Document Scanner & Image-to-Text (OCR) PWA
+# SnapScan AI — Powered by Htech Digital Concept
 
-SnapScan AI is a **100% free, offline-capable Progressive Web App (PWA)** that works across **Android, iOS, Windows, macOS, and Linux** with **$0.00 monthly server or API costs**.
+**SnapScan AI** is an all-in-one commercial-grade **AI Document Scanner, PDF-to-Text OCR Suite, QR/Barcode Reader, and Digital E-Signature Progressive Web App (PWA)** engineered by **Htech Digital Concept**.
 
-## Key Features Included
-1. **AI Document Edge Detection & 4-Point Perspective Warp**
-   - Automatically finds the 4 corners of angled/tilted paper documents against desk backgrounds.
-   - Interactive draggable 4-corner perspective cropper powered by a custom 3x3 homography matrix solver (`src/utils/imageProcessor.ts`).
-2. **CamScanner-Grade Shadow Removal & Document Filters**
-   - **Magic Color**: Uses integral-image local illumination estimation to erase phone/desk shadows while preserving colored stamps and signatures.
-   - **Sharp B&W**: Adaptive Bradley-Roth binarization for crisp thermal receipts and contracts.
-   - **Soft Doc / Photo Gray / Original** + fine-grained Brightness, Contrast & 90° Rotation controls.
-3. **100% Free On-Device AI OCR (Image-to-Text)**
-   - Powered by **Tesseract.js WebAssembly** (`src/utils/ocrEngine.ts`) — zero API keys, zero cloud usage limits, complete data privacy.
-   - Supports **10+ languages** (English, French, Spanish, German, Portuguese, Italian, Arabic, Hindi, Chinese, Japanese).
-   - **Smart Entity Detection**: Automatically detects and surfaces clickable Emails, Phone Numbers, URLs, Dates, and Currency Amounts.
-   - **Local AI Post-Processing**: 1-click broken-line paragraph cleaner, TF-IDF extractive bullet summarizer, and Text-to-Speech reader.
-4. **Multi-Page Document Library & Searchable Exports**
-   - Combine multiple camera snaps or uploaded images into a single document.
-   - Export to **Searchable Multi-Page PDF** (`jsPDF`), **Word (.doc)**, **Markdown (.md)**, **Plain Text (.txt)**, or **HD JPG**.
-   - Local **IndexedDB** storage (`idb-keyval`) with instant full-text search across both document titles and OCR text inside pages.
+## Features
+- **Htech Digital Concept Commercial Branding + Light & Dark Mode Toggle**
+- **AI Auto-Edge Detection & 4-Point Perspective Warp** (`src/utils/imageProcessor.ts`)
+- **Shadow-Removal Filters**: Magic Color, Sharp B&W (Bradley-Roth adaptive thresholding), Soft Doc, Photo Gray, Brightness/Contrast, and 90° Rotation
+- **PDF-to-Text & PDF E-Signing Import** (`src/utils/pdfImporter.ts` powered by Mozilla `pdfjs-dist`): Upload multi-page PDFs to extract embedded or OCR text, apply filters, or sign contracts
+- **Digital E-Signature Studio** (`src/components/SignatureModal.tsx`): Draw signatures in Midnight Black, Legal Royal Blue, or Stamp Crimson ink, drag & resize onto any scanned page or PDF, and export signed PDFs
+- **Live QR Code & Barcode Scanner** (`src/components/QRScannerModal.tsx`): Real-time camera & image barcode/QR reader (`BarcodeDetector` + `jsQR` + `html5-qrcode`)
+- **On-Device AI Image-to-Text OCR** (`src/utils/ocrEngine.ts` powered by `tesseract.js` WebAssembly): 10+ languages, smart Email/Phone/URL/Date/Amount chips, paragraph line cleaner, extractive AI bullet summarizer, and Text-to-Speech
+- **Multi-Format Exports**: Searchable Multi-Page PDF, Word (`.doc`), Plain Text (`.txt`), Markdown (`.md`), and HD `.jpg`
 
----
-
-## Run Locally
+## Development
 ```bash
-cd snapscan-ai
 npm install
 npm run dev
 ```
 
-## Deploy Globally for $0.00 Forever (HTTPS + Mobile Installable)
-Because all computer vision and AI OCR run inside the user's browser via WebAssembly & HTML5 Canvas, you never pay for backend GPUs or OCR APIs:
-
-1. **Cloudflare Pages (Recommended — Unlimited Free Bandwidth)**
-   - Push this folder to a free GitHub repo.
-   - Go to [Cloudflare Pages](https://pages.cloudflare.com) → Connect GitHub repo.
-   - Build command: `npm run build` | Output directory: `dist`.
-2. **Vercel or Netlify ($0 Hobby Tier)**
-   - Run `npx vercel` or drag-and-drop the `dist/` folder onto [Netlify Drop](https://app.netlify.com/drop).
-3. **Install as a Native-Feel Mobile App**
-   - Open your deployed HTTPS URL in **Chrome on Android** or **Safari on iOS** and tap **"Add to Home Screen"** (or click **Install App** in the header).
+## Production Build
+```bash
+npm run build
+```

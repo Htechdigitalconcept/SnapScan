@@ -1,7 +1,7 @@
 {
-  "name": "SnapScan AI — Free Document & OCR Scanner",
+  "name": "SnapScan AI — by Htech Digital Concept",
   "short_name": "SnapScan AI",
-  "description": "100% Free On-Device AI Document Scanner, Perspective Cropper, Magic Filter & Image-to-Text OCR App",
+  "description": "Smart AI Document Scanner, PDF-to-Text OCR, QR/Barcode Reader & E-Signature Suite by Htech Digital Concept",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#09090b",

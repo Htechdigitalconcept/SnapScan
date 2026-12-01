@@ -1,7 +1,12 @@
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+// Point PDF.js worker to our guaranteed same-origin /public/tesseract/pdf.worker.min.mjs
+const base = import.meta.env.BASE_URL || './';
+const resolvedWorkerUrl = new URL(
+  'tesseract/pdf.worker.min.mjs',
+  new URL(base, window.location.href)
+).href;
+pdfjsLib.GlobalWorkerOptions.workerSrc = resolvedWorkerUrl;
 
 export interface ImportedPdfPage {
   imageDataUrl: string;
@@ -19,9 +24,14 @@ export async function importPdfFileToPages(
   maxPages = 25
 ): Promise<ImportedPdfPage[]> {
   const arrayBuffer = await file.arrayBuffer();
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
-  const pdf = await loadingTask.promise;
+  const data = new Uint8Array(arrayBuffer);
 
+  const loadingTask = pdfjsLib.getDocument({
+    data,
+    useSystemFonts: true,
+  });
+
+  const pdf = await loadingTask.promise;
   const totalPages = Math.min(pdf.numPages, maxPages);
   const results: ImportedPdfPage[] = [];
 
@@ -29,8 +39,14 @@ export async function importPdfFileToPages(
     onProgress?.(pageNum, totalPages);
     const page = await pdf.getPage(pageNum);
 
-    // Render at ~2.0x scale for sharp OCR & document clarity
-    const viewport = page.getViewport({ scale: 2.0 });
+    // Render at ~2.0x scale (capped safely at 2200px so mobile browsers never run out of canvas RAM)
+    const rawViewport = page.getViewport({ scale: 1.0 });
+    const targetScale = Math.min(
+      2.0,
+      2000 / Math.max(rawViewport.width || 1, rawViewport.height || 1)
+    );
+    const viewport = page.getViewport({ scale: Math.max(1.2, targetScale) });
+
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
@@ -45,14 +61,31 @@ export async function importPdfFileToPages(
       canvas,
     }).promise;
 
-    // Also inspect embedded text items (instant 0ms extraction when available, fallback to AI OCR when scanned)
+    // Extract embedded digital text preserving line breaks by Y-coordinate!
     let embeddedText = '';
     try {
       const textContent = await page.getTextContent();
-      const strings = textContent.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .filter(Boolean);
-      embeddedText = strings.join(' ').replace(/\s+/g, ' ').trim();
+      const lines: string[] = [];
+      let currentLine = '';
+      let lastY: number | null = null;
+
+      for (const item of textContent.items) {
+        if (!('str' in item)) continue;
+        const str = item.str;
+        const transform = 'transform' in item ? (item.transform as number[]) : null;
+        const y = transform ? Math.round(transform[5]) : null;
+
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 5) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = str;
+        } else {
+          currentLine += (currentLine && !currentLine.endsWith(' ') && str ? ' ' : '') + str;
+        }
+        if (y !== null) lastY = y;
+      }
+      if (currentLine.trim()) lines.push(currentLine.trim());
+
+      embeddedText = lines.join('\n').trim();
     } catch {
       embeddedText = '';
     }

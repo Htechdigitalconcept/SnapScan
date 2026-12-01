@@ -181,7 +181,86 @@ export function App() {
     });
 
   /**
-   * Handles both Images (JPG/PNG/WebP) AND multi-page PDFs seamlessly!
+   * Automatically runs AI OCR on any newly added pages that don't yet have extracted text,
+   * updating each page live as soon as its text is ready!
+   */
+  const autoExtractTextForPages = (docId: string, pagesToScan: ScanPage[]) => {
+    pagesToScan.forEach((pg) => {
+      if (pg.ocrText && pg.ocrText.trim().length > 0) return;
+
+      const markPage = (patch: Partial<ScanPage>) => {
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id !== docId
+              ? d
+              : {
+                  ...d,
+                  pages: d.pages.map((p) => (p.id === pg.id ? { ...p, ...patch } : p)),
+                  updatedAt: Date.now(),
+                }
+          )
+        );
+      };
+
+      markPage({
+        isOcrRunning: true,
+        ocrStatusText: 'Starting AI Image-to-Text scan...',
+        ocrProgressPct: 10,
+      });
+
+      runLocalOCR(
+        pg.processedDataUrl || pg.originalDataUrl,
+        pg.ocrLang || 'eng',
+        (info) => {
+          markPage({
+            isOcrRunning: true,
+            ocrStatusText: info.status,
+            ocrProgressPct: info.progress,
+          });
+        }
+      )
+        .then(async (ocr) => {
+          let finalOcr = ocr;
+          // If Magic filter clipped faint colored text, also try the raw original image!
+          if (finalOcr.text.trim().length < 8 && pg.originalDataUrl) {
+            const rawOcr = await runLocalOCR(
+              pg.originalDataUrl,
+              pg.ocrLang || 'eng',
+              (info) => {
+                markPage({
+                  isOcrRunning: true,
+                  ocrStatusText: `Deep-scanning original photo... (${info.progress}%)`,
+                  ocrProgressPct: info.progress,
+                });
+              }
+            );
+            if (rawOcr.text.trim().length > finalOcr.text.trim().length) {
+              finalOcr = rawOcr;
+            }
+          }
+
+          markPage({
+            isOcrRunning: false,
+            ocrStatusText: undefined,
+            ocrProgressPct: 100,
+            ocrText: finalOcr.text,
+            ocrConfidence: finalOcr.confidence,
+            entities: finalOcr.entities,
+          });
+        })
+        .catch((err) => {
+          console.warn('Auto OCR error:', err);
+          markPage({
+            isOcrRunning: false,
+            ocrStatusText: undefined,
+          });
+        });
+    });
+  };
+
+  /**
+   * Handles both Images (JPG/PNG/WebP) AND multi-page PDFs seamlessly,
+   * and immediately extracts text automatically!
    */
   const handleFilesSelected = async (
     files: FileList,
@@ -195,9 +274,12 @@ export function App() {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        const lowerName = file.name.toLowerCase();
         const isPdf =
-          file.type === 'application/pdf' ||
-          file.name.toLowerCase().endsWith('.pdf');
+          file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+        const isImage =
+          file.type.startsWith('image/') ||
+          /\.(jpg|jpeg|png|webp|bmp|gif)$/i.test(lowerName);
 
         if (isPdf) {
           setProcessingStatus(`Importing PDF "${file.name}"...`);
@@ -217,7 +299,7 @@ export function App() {
             );
             newPages.push(built);
           }
-        } else if (file.type.startsWith('image/')) {
+        } else if (isImage) {
           setProcessingStatus(`Enhancing image ${i + 1} of ${files.length}...`);
           const rawUrl = await readFileAsDataUrl(file);
           const page = await buildScanPageFromDataUrl(rawUrl, 'magic');
@@ -225,7 +307,10 @@ export function App() {
         }
       }
 
-      if (!newPages.length) return;
+      if (!newPages.length) {
+        alert('Unsupported file format. Please select an Image (JPG, PNG, WebP) or a PDF file.');
+        return;
+      }
 
       if (appendToDocId) {
         setDocuments((prev) =>
@@ -240,10 +325,12 @@ export function App() {
             };
           })
         );
+        autoExtractTextForPages(appendToDocId, newPages);
       } else {
         const firstFileName = files[0].name.replace(/\.[^/.]+$/, '');
+        const newDocId = `doc_${Date.now()}`;
         const newDoc: ScanDocument = {
-          id: `doc_${Date.now()}`,
+          id: newDocId,
           title:
             firstFileName && firstFileName.length > 2
               ? firstFileName
@@ -257,36 +344,16 @@ export function App() {
         setActiveDocId(newDoc.id);
         setActivePageIndex(0);
 
-        // If first page came from a scanned image-only PDF with no embedded text, auto-run AI OCR on page 1
-        if (
-          files[0].name.toLowerCase().endsWith('.pdf') &&
-          !newPages[0].ocrText
-        ) {
-          runLocalOCR(newPages[0].processedDataUrl, 'eng')
-            .then((ocr) => {
-              setDocuments((prev) =>
-                prev.map((d) =>
-                  d.id === newDoc.id
-                    ? {
-                        ...d,
-                        pages: d.pages.map((p, idx) =>
-                          idx === 0
-                            ? {
-                                ...p,
-                                ocrText: ocr.text,
-                                ocrConfidence: ocr.confidence,
-                                entities: ocr.entities,
-                              }
-                            : p
-                        ),
-                      }
-                    : d
-                )
-              );
-            })
-            .catch(() => {});
-        }
+        // Automatically extract text on all newly uploaded images or scanned PDFs!
+        autoExtractTextForPages(newDocId, newPages);
       }
+    } catch (err: unknown) {
+      console.error('File import error:', err);
+      alert(
+        err instanceof Error
+          ? `Could not import file: ${err.message}`
+          : 'Could not process that file. Please try another image or PDF.'
+      );
     } finally {
       setProcessingStatus(null);
     }
@@ -306,9 +373,11 @@ export function App() {
             return { ...d, pages: nextPages, updatedAt: Date.now() };
           })
         );
+        autoExtractTextForPages(activeDocId, [page]);
       } else {
+        const newDocId = `doc_${Date.now()}`;
         const newDoc: ScanDocument = {
-          id: `doc_${Date.now()}`,
+          id: newDocId,
           title: `Camera Scan ${new Date().toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -321,6 +390,7 @@ export function App() {
         setDocuments((prev) => [newDoc, ...prev]);
         setActiveDocId(newDoc.id);
         setActivePageIndex(0);
+        autoExtractTextForPages(newDocId, [page]);
       }
     } finally {
       setProcessingStatus(null);
@@ -351,8 +421,9 @@ export function App() {
       }
 
       const page = await buildScanPageFromDataUrl(rawUrl, filter);
+      const newDocId = `doc_${Date.now()}`;
       const newDoc: ScanDocument = {
-        id: `doc_${Date.now()}`,
+        id: newDocId,
         title,
         pages: [page],
         createdAt: Date.now(),
@@ -364,28 +435,7 @@ export function App() {
       setActiveDocId(newDoc.id);
       setActivePageIndex(0);
 
-      runLocalOCR(page.processedDataUrl, 'eng')
-        .then((ocr) => {
-          setDocuments((prev) =>
-            prev.map((d) => {
-              if (d.id !== newDoc.id) return d;
-              return {
-                ...d,
-                pages: d.pages.map((p) =>
-                  p.id === page.id
-                    ? {
-                        ...p,
-                        ocrText: ocr.text,
-                        ocrConfidence: ocr.confidence,
-                        entities: ocr.entities,
-                      }
-                    : p
-                ),
-              };
-            })
-          );
-        })
-        .catch(() => {});
+      autoExtractTextForPages(newDocId, [page]);
     } finally {
       setProcessingStatus(null);
     }
@@ -1096,13 +1146,22 @@ export function App() {
             </button>
             <button
               onClick={() => setMobileTab('ocr')}
-              className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
+              className={`flex-1 py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                 mobileTab === 'ocr'
                   ? 'bg-indigo-600 text-white shadow'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              Image-to-Text (AI OCR)
+              <span>Image-to-Text (OCR)</span>
+              {activePage?.isOcrRunning ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold animate-pulse">
+                  Scanning...
+                </span>
+              ) : activePage?.ocrText ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold">
+                  Ready
+                </span>
+              ) : null}
             </button>
           </div>
 

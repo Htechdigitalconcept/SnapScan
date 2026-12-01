@@ -38,6 +38,11 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
   const [summaryText, setSummaryText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const busy = isRunning || Boolean(page.isOcrRunning);
+  const activeStatus =
+    progress?.status || page.ocrStatusText || 'Extracting text with AI OCR...';
+  const activePct = progress?.progress ?? page.ocrProgressPct ?? 25;
+
   const handleExtractText = async (langOverride?: string) => {
     const lang = langOverride || page.ocrLang || 'eng';
     setIsRunning(true);
@@ -46,11 +51,26 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
 
     try {
       const targetImage = page.processedDataUrl || page.originalDataUrl;
-      const res = await runLocalOCR(targetImage, lang, (info) => {
+      let res = await runLocalOCR(targetImage, lang, (info) => {
         setProgress(info);
       });
 
+      // Fallback to raw original image if filter removed faint text
+      if (res.text.trim().length < 8 && page.originalDataUrl) {
+        const rawRes = await runLocalOCR(page.originalDataUrl, lang, (info) => {
+          setProgress({
+            status: `Deep-scanning original image... (${info.progress}%)`,
+            progress: info.progress,
+          });
+        });
+        if (rawRes.text.trim().length > res.text.trim().length) {
+          res = rawRes;
+        }
+      }
+
       onUpdatePage({
+        isOcrRunning: false,
+        ocrStatusText: undefined,
         ocrText: res.text,
         ocrConfidence: res.confidence,
         ocrLang: lang,
@@ -60,7 +80,7 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'OCR failed. Please check your connection for initial language dictionary load.'
+          : 'OCR failed. Please try clicking Re-Scan Text.'
       );
     } finally {
       setIsRunning(false);
@@ -118,8 +138,9 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
             onChange={(e) => {
               const newLang = e.target.value;
               onUpdatePage({ ocrLang: newLang });
+              handleExtractText(newLang);
             }}
-            disabled={isRunning}
+            disabled={busy}
             className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             {SUPPORTED_OCR_LANGS.map((l) => (
@@ -132,10 +153,10 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
 
         <button
           onClick={() => handleExtractText()}
-          disabled={isRunning}
+          disabled={busy}
           className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer"
         >
-          {isRunning ? (
+          {busy ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin" />
               Extracting...
@@ -150,16 +171,16 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
       </div>
 
       {/* Progress Bar */}
-      {isRunning && progress && (
+      {busy && (
         <div className="px-4 py-3 bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-200 dark:border-indigo-500/20 space-y-1.5">
           <div className="flex items-center justify-between text-xs text-indigo-700 dark:text-indigo-200">
-            <span>{progress.status}</span>
-            <span className="font-mono font-semibold">{progress.progress}%</span>
+            <span>{activeStatus}</span>
+            <span className="font-mono font-semibold">{activePct}%</span>
           </div>
           <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-indigo-600 to-cyan-500 transition-all duration-200"
-              style={{ width: `${progress.progress}%` }}
+              style={{ width: `${activePct}%` }}
             />
           </div>
         </div>
@@ -230,7 +251,7 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
 
       {/* Editable Extracted Text Area */}
       <div className="flex-1 p-4 flex flex-col min-h-[260px]">
-        {page.ocrText || isRunning ? (
+        {page.ocrText || busy ? (
           <textarea
             value={page.ocrText}
             onChange={(e) => {
@@ -241,8 +262,8 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
               });
             }}
             placeholder={
-              isRunning
-                ? 'Scanning image for text...'
+              busy
+                ? 'AI is scanning your document & extracting text right now...'
                 : 'Extracted text will appear here. You can also edit it directly...'
             }
             className="w-full flex-1 bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 text-sm text-slate-900 dark:text-slate-100 leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500/60 font-sans"

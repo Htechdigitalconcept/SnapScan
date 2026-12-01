@@ -4,6 +4,7 @@ import type { SmartEntity } from '../types';
 
 let activeWorker: Worker | null = null;
 let currentWorkerLang = '';
+let ocrQueue: Promise<unknown> = Promise.resolve();
 
 export interface OCRProgress {
   status: string;
@@ -16,12 +17,82 @@ export interface OCRResult {
   entities: SmartEntity[];
 }
 
-export async function runLocalOCR(
+/**
+ * Resolves a path relative to Vite's base URL so it works identically on:
+ * - Vercel root (`https://your-app.vercel.app/`)
+ * - GitHub Pages subpath (`https://htechdigitalconcept.github.io/SnapScan/`)
+ * - Local dev (`http://localhost:5173/`)
+ */
+function resolveAssetUrl(relativePath: string): string {
+  const base = import.meta.env.BASE_URL || './';
+  const baseUrl = new URL(base, window.location.href);
+  return new URL(relativePath, baseUrl).href;
+}
+
+/**
+ * Pre-optimizes an image specifically for Tesseract LSTM OCR:
+ * - Caps max dimension at 1800px (prevents mobile memory crashes)
+ * - Boosts contrast on grey/faint scans so characters stand out sharply
+ */
+async function prepareCanvasForOCR(imageSrc: string): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const maxDim = 1800;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      // Upscale tiny screenshots slightly so small font sizes are super legible to OCR
+      const boostScale =
+        Math.max(img.width, img.height) < 700 ? 1.75 : scale;
+
+      const w = Math.max(32, Math.round(img.width * boostScale));
+      const h = Math.max(32, Math.round(img.height * boostScale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        reject(new Error('Canvas context unavailable'));
+        return;
+      }
+
+      // Fill pure white backdrop (in case of transparent PNGs with black text!)
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas);
+    };
+    img.onerror = () => reject(new Error('Failed to decode image for OCR'));
+    img.src = imageSrc;
+  });
+}
+
+/**
+ * Runs 100% free on-device WebAssembly OCR using self-hosted worker & core files
+ * (never blocked by ISP/adblockers/CSP) with automatic queue serialization.
+ */
+export function runLocalOCR(
   imageSrc: string,
   lang: string = 'eng',
   onProgress?: (info: OCRProgress) => void
 ): Promise<OCRResult> {
-  onProgress?.({ status: 'Initializing on-device AI engine...', progress: 5 });
+  const task = ocrQueue.then(() => executeLocalOCR(imageSrc, lang, onProgress));
+  // Keep queue alive even if one task rejects
+  ocrQueue = task.catch(() => {});
+  return task;
+}
+
+async function executeLocalOCR(
+  imageSrc: string,
+  lang: string = 'eng',
+  onProgress?: (info: OCRProgress) => void
+): Promise<OCRResult> {
+  onProgress?.({ status: 'Preparing image for AI text scan...', progress: 8 });
+
+  const preparedCanvas = await prepareCanvasForOCR(imageSrc);
+
+  onProgress?.({ status: 'Starting on-device AI OCR engine...', progress: 18 });
 
   if (!activeWorker || currentWorkerLang !== lang) {
     if (activeWorker) {
@@ -33,27 +104,67 @@ export async function runLocalOCR(
       activeWorker = null;
     }
 
-    activeWorker = await createWorker(lang, 1, {
-      logger: (m) => {
-        if (m && typeof m.progress === 'number') {
-          const pct = Math.min(99, Math.max(5, Math.round(m.progress * 100)));
-          const friendlyStatus = formatTesseractStatus(m.status);
-          onProgress?.({ status: friendlyStatus, progress: pct });
-        }
-      },
-    });
-    currentWorkerLang = lang;
+    const localWorkerPath = resolveAssetUrl('tesseract/worker.min.js');
+    const localCoreDir = resolveAssetUrl('tesseract').replace(/\/$/, '');
+    // English traineddata is bundled right inside /public/tessdata for instant zero-CDN startup!
+    // Other languages load from jsdelivr CDN and cache offline automatically.
+    const langPath =
+      lang === 'eng'
+        ? resolveAssetUrl('tessdata').replace(/\/$/, '')
+        : 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/' + lang + '/4.0.0_best_int';
+
+    try {
+      activeWorker = await createWorker(lang, 1, {
+        workerPath: localWorkerPath,
+        corePath: localCoreDir,
+        langPath,
+        workerBlobURL: false, // Same-origin worker avoids Blob CSP restrictions on Vercel/Safari
+        logger: (m) => {
+          if (m && typeof m.progress === 'number') {
+            const pct = Math.min(98, Math.max(18, Math.round(m.progress * 100)));
+            const friendlyStatus = formatTesseractStatus(m.status);
+            onProgress?.({ status: friendlyStatus, progress: pct });
+          }
+        },
+      });
+      currentWorkerLang = lang;
+    } catch (primaryErr) {
+      console.warn('Local worker init fallback triggered:', primaryErr);
+      // Fallback to default CDN blob mode if needed
+      activeWorker = await createWorker(lang, 1, {
+        logger: (m) => {
+          if (m && typeof m.progress === 'number') {
+            const pct = Math.min(98, Math.max(18, Math.round(m.progress * 100)));
+            onProgress?.({ status: formatTesseractStatus(m.status), progress: pct });
+          }
+        },
+      });
+      currentWorkerLang = lang;
+    }
   }
 
-  onProgress?.({ status: 'Scanning text lines & characters...', progress: 45 });
+  onProgress?.({ status: 'Reading lines, words & numbers...', progress: 55 });
 
-  const result = await activeWorker.recognize(imageSrc);
-  const rawText = result.data.text || '';
-  const cleanedText = cleanExtractedText(rawText);
-  const confidence = Math.round(result.data.confidence || 0);
+  let result = await activeWorker.recognize(preparedCanvas);
+  let rawText = result.data.text || '';
+  let cleanedText = cleanExtractedText(rawText);
+  let confidence = Math.round(result.data.confidence || 0);
+
+  // If image had inverted light-on-dark text (like a dark-mode screenshot) and produced almost nothing,
+  // automatically invert colors and re-scan!
+  if (cleanedText.length < 5) {
+    const invertedCanvas = createInvertedCanvas(preparedCanvas);
+    const retryRes = await activeWorker.recognize(invertedCanvas);
+    const retryClean = cleanExtractedText(retryRes.data.text || '');
+    if (retryClean.length > cleanedText.length) {
+      cleanedText = retryClean;
+      confidence = Math.round(retryRes.data.confidence || 0);
+    }
+  }
+
   const entities = extractSmartEntities(cleanedText);
 
-  onProgress?.({ status: 'Completed!', progress: 100 });
+  onProgress?.({ status: 'Text extraction complete!', progress: 100 });
 
   return {
     text: cleanedText,
@@ -62,13 +173,30 @@ export async function runLocalOCR(
   };
 }
 
+function createInvertedCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, c.width, c.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = 255 - d[i];
+    d[i + 1] = 255 - d[i + 1];
+    d[i + 2] = 255 - d[i + 2];
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return c;
+}
+
 function formatTesseractStatus(status: string): string {
   if (!status) return 'Processing image...';
   const s = status.toLowerCase();
-  if (s.includes('loading tesseract core')) return 'Loading WebAssembly OCR core...';
-  if (s.includes('initializing tesseract')) return 'Initializing neural network...';
-  if (s.includes('loading language')) return 'Loading language dictionary (cached offline)...';
-  if (s.includes('recognizing text')) return 'Extracting text with AI OCR...';
+  if (s.includes('loading tesseract core')) return 'Loading AI OCR WebAssembly engine...';
+  if (s.includes('initializing tesseract')) return 'Initializing neural text recognizer...';
+  if (s.includes('loading language')) return 'Loading language model...';
+  if (s.includes('recognizing text')) return 'Extracting text from document...';
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
@@ -81,9 +209,8 @@ export function cleanExtractedText(text: string): string {
 }
 
 /**
- * Local Smart AI Post-Processor ($0 rule + pattern intelligence):
- * Extracts actionable emails, phone numbers, URLs, currency totals, and dates,
- * and powers smart formatting & bullet summaries.
+ * Local Smart AI Post-Processor:
+ * Extracts actionable emails, phone numbers, URLs, currency totals, and dates.
  */
 export function extractSmartEntities(text: string): SmartEntity[] {
   const found: SmartEntity[] = [];
@@ -110,7 +237,7 @@ export function extractSmartEntities(text: string): SmartEntity[] {
     pushUnique('url', m[0].replace(/[.,;!?]+$/, ''));
   }
 
-  // Phone numbers (international & local formats)
+  // Phone numbers
   const phoneRegex = /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{3,4}[\s.-])\d{3,4}[\s.-]?\d{3,4}\b/g;
   for (const m of text.matchAll(phoneRegex)) {
     const digits = m[0].replace(/\D/g, '');
@@ -119,7 +246,7 @@ export function extractSmartEntities(text: string): SmartEntity[] {
     }
   }
 
-  // Currency / Amounts ($, €, £, ₦, ₹, USD, NGN, etc.)
+  // Currency / Amounts
   const amountRegex = /(?:[$€£₦₹]|USD|EUR|GBP|NGN)\s?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})?\b/gi;
   for (const m of text.matchAll(amountRegex)) {
     pushUnique('amount', m[0]);
@@ -155,7 +282,6 @@ export function smartFormatParagraphs(text: string): string {
       continue;
     }
 
-    // Keep bullet points, numbered lists, or short uppercase headers on their own lines
     const isListOrHeader =
       /^([-*•]|\d+[.)])\s+/.test(line) ||
       (line.length < 48 && line === line.toUpperCase() && /[A-Z]/.test(line)) ||
@@ -173,10 +299,7 @@ export function smartFormatParagraphs(text: string): string {
     if (!buffer) {
       buffer = line;
     } else if (buffer.endsWith('-')) {
-      // De-hyphenate word split across lines
       buffer = buffer.slice(0, -1) + line;
-    } else if (/[.!?:]$/.test(buffer)) {
-      buffer += ' ' + line;
     } else {
       buffer += ' ' + line;
     }
@@ -222,7 +345,6 @@ export function generateLocalSummary(text: string): string {
     for (const w of sWords) {
       score += freq[w] || 0;
     }
-    // Slight boost for numbers/amounts and early position
     if (/\d/.test(sentence)) score *= 1.15;
     if (index === 0) score *= 1.2;
     return {

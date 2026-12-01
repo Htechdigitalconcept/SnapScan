@@ -32,6 +32,9 @@ export interface ScanPage {
   ocrText: string;
   ocrConfidence?: number;
   ocrLang: string;
+  isOcrRunning?: boolean;
+  ocrStatusText?: string;
+  ocrProgressPct?: number;
   entities: SmartEntity[];
   createdAt: number;
 }

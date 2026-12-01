@@ -143,6 +143,10 @@ async function executeLocalOCR(
     }
   }
 
+  await activeWorker.setParameters({
+    preserve_interword_spaces: '1',
+  });
+
   onProgress?.({ status: 'Reading lines, words & numbers...', progress: 55 });
 
   let result = await activeWorker.recognize(preparedCanvas);

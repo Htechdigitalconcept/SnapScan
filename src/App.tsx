@@ -209,7 +209,7 @@ export function App() {
       });
 
       runLocalOCR(
-        pg.processedDataUrl || pg.originalDataUrl,
+        pg.originalDataUrl || pg.processedDataUrl,
         pg.ocrLang || 'eng',
         (info) => {
           markPage({
@@ -221,21 +221,28 @@ export function App() {
       )
         .then(async (ocr) => {
           let finalOcr = ocr;
-          // If Magic filter clipped faint colored text, also try the raw original image!
-          if (finalOcr.text.trim().length < 8 && pg.originalDataUrl) {
-            const rawOcr = await runLocalOCR(
-              pg.originalDataUrl,
+          // If original photo was dim/low-contrast, also try the enhanced processed image and keep the higher-confidence result
+          if (
+            (finalOcr.confidence < 60 || finalOcr.text.trim().length < 10) &&
+            pg.processedDataUrl &&
+            pg.processedDataUrl !== pg.originalDataUrl
+          ) {
+            const enhancedOcr = await runLocalOCR(
+              pg.processedDataUrl,
               pg.ocrLang || 'eng',
               (info) => {
                 markPage({
                   isOcrRunning: true,
-                  ocrStatusText: `Deep-scanning original photo... (${info.progress}%)`,
+                  ocrStatusText: `Enhancing & re-scanning... (${info.progress}%)`,
                   ocrProgressPct: info.progress,
                 });
               }
             );
-            if (rawOcr.text.trim().length > finalOcr.text.trim().length) {
-              finalOcr = rawOcr;
+            if (
+              enhancedOcr.confidence > finalOcr.confidence &&
+              enhancedOcr.text.trim().length >= finalOcr.text.trim().length
+            ) {
+              finalOcr = enhancedOcr;
             }
           }
 

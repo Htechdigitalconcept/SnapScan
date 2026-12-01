@@ -263,18 +263,20 @@ export function App() {
    * and immediately extracts text automatically!
    */
   const handleFilesSelected = async (
-    files: FileList,
+    files: FileList | File[],
     appendToDocId?: string | null
   ) => {
-    if (!files.length) return;
+    const fileList = Array.from(files);
+    if (!fileList.length) return;
     setProcessingStatus('Detecting edges & enhancing pages...');
 
     try {
       const newPages: ScanPage[] = [];
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const lowerName = file.name.toLowerCase();
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        if (!file) continue;
+        const lowerName = (file.name || '').toLowerCase();
         const isPdf =
           file.type === 'application/pdf' || lowerName.endsWith('.pdf');
         const isImage =
@@ -300,7 +302,7 @@ export function App() {
             newPages.push(built);
           }
         } else if (isImage) {
-          setProcessingStatus(`Enhancing image ${i + 1} of ${files.length}...`);
+          setProcessingStatus(`Enhancing image ${i + 1} of ${fileList.length}...`);
           const rawUrl = await readFileAsDataUrl(file);
           const page = await buildScanPageFromDataUrl(rawUrl, 'magic');
           newPages.push(page);
@@ -327,7 +329,7 @@ export function App() {
         );
         autoExtractTextForPages(appendToDocId, newPages);
       } else {
-        const firstFileName = files[0].name.replace(/\.[^/.]+$/, '');
+        const firstFileName = (fileList[0]?.name || '').replace(/\.[^/.]+$/, '');
         const newDocId = `doc_${Date.now()}`;
         const newDoc: ScanDocument = {
           id: newDocId,
@@ -1448,8 +1450,8 @@ export function App() {
         multiple
         className="hidden"
         onChange={(e) => {
-          if (e.target.files) {
-            handleFilesSelected(e.target.files, null);
+          if (e.target.files?.length) {
+            handleFilesSelected(Array.from(e.target.files), null);
             e.target.value = '';
           }
         }}
@@ -1462,8 +1464,8 @@ export function App() {
         multiple
         className="hidden"
         onChange={(e) => {
-          if (e.target.files) {
-            handleFilesSelected(e.target.files, null);
+          if (e.target.files?.length) {
+            handleFilesSelected(Array.from(e.target.files), null);
             e.target.value = '';
           }
         }}
@@ -1476,8 +1478,8 @@ export function App() {
         multiple
         className="hidden"
         onChange={(e) => {
-          if (e.target.files && activeDoc) {
-            handleFilesSelected(e.target.files, activeDoc.id);
+          if (e.target.files?.length && activeDoc) {
+            handleFilesSelected(Array.from(e.target.files), activeDoc.id);
             e.target.value = '';
           }
         }}

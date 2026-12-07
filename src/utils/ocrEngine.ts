@@ -124,42 +124,49 @@ async function recognizeWithGemini(imageSrc: string): Promise<string> {
     }
   }
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: 'Extract ALL text from this image accurately, preserving line breaks, numbers, tables, and punctuation. Return ONLY the extracted text with no commentary or markdown fences.',
-              },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
-                },
-              },
-            ],
-          },
-        ],
-      }),
-    }
-  );
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastErr: Error | null = null;
 
-  if (!res.ok) {
-    throw new Error(`Gemini API error (${res.status})`);
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: 'Extract ALL text from this image accurately, preserving line breaks, numbers, tables, and punctuation. Return ONLY the extracted text with no commentary or markdown fences.',
+                },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: base64Data,
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+
+    if (res.ok) {
+      const data = await res.json();
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p: { text?: string }) => p.text || '')
+          .join('\n') || '';
+      const cleaned = cleanExtractedText(text);
+      if (cleaned) return cleaned;
+    } else {
+      lastErr = new Error(`Gemini ${model} error (${res.status})`);
+    }
   }
 
-  const data = await res.json();
-  const text =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p: { text?: string }) => p.text || '')
-      .join('\n') || '';
-
-  return cleanExtractedText(text);
+  throw lastErr || new Error('Gemini API returned empty response');
 }
 
 async function executeLocalOCR(

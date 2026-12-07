@@ -610,11 +610,11 @@ export function App() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen w-full overflow-x-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Global Top Commercial Navbar */}
       <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {activeDoc ? (
               <button
                 onClick={() => {
@@ -1205,7 +1205,7 @@ export function App() {
               }`}
             >
               {/* Main Scanned Page Canvas Viewer */}
-              <div className="relative rounded-2xl bg-slate-200/60 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex items-center justify-center min-h-[380px] sm:min-h-[460px] overflow-hidden">
+              <div className="relative rounded-2xl bg-slate-200/60 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3 sm:p-6 flex items-center justify-center min-h-[260px] sm:min-h-[460px] overflow-hidden">
                 {activePage && (
                   <img
                     src={

@@ -85,11 +85,106 @@ export function runLocalOCR(
   return task;
 }
 
+const GEMINI_KEY_STORAGE = 'htech_gemini_api_key';
+
+export function getGeminiApiKey(): string {
+  try {
+    const saved = localStorage.getItem(GEMINI_KEY_STORAGE)?.trim();
+    if (saved) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() || '';
+}
+
+export function setGeminiApiKey(key: string): void {
+  try {
+    const clean = key.trim();
+    if (clean) {
+      localStorage.setItem(GEMINI_KEY_STORAGE, clean);
+    } else {
+      localStorage.removeItem(GEMINI_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function recognizeWithGemini(imageSrc: string): Promise<string> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) throw new Error('No Gemini API key configured');
+
+  let mimeType = 'image/jpeg';
+  let base64Data = imageSrc;
+  if (imageSrc.startsWith('data:')) {
+    const match = imageSrc.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = match[1] || 'image/jpeg';
+      base64Data = match[2];
+    }
+  }
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: 'Extract ALL text from this image accurately, preserving line breaks, numbers, tables, and punctuation. Return ONLY the extracted text with no commentary or markdown fences.',
+              },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(`Gemini API error (${res.status})`);
+  }
+
+  const data = await res.json();
+  const text =
+    data?.candidates?.[0]?.content?.parts
+      ?.map((p: { text?: string }) => p.text || '')
+      .join('\n') || '';
+
+  return cleanExtractedText(text);
+}
+
 async function executeLocalOCR(
   imageSrc: string,
   lang: string = 'eng',
   onProgress?: (info: OCRProgress) => void
 ): Promise<OCRResult> {
+  // 0. Optional Free-Tier Gemini Vision AI (99% accuracy when key is configured & online)
+  if (getGeminiApiKey() && navigator.onLine) {
+    try {
+      onProgress?.({ status: 'Scanning with Gemini Vision AI...', progress: 45 });
+      const geminiText = await recognizeWithGemini(imageSrc);
+      if (geminiText.length > 0) {
+        onProgress?.({ status: 'Gemini AI scan complete!', progress: 100 });
+        return {
+          text: geminiText,
+          confidence: 99,
+          entities: extractSmartEntities(geminiText),
+        };
+      }
+    } catch (geminiErr) {
+      console.warn('Gemini Vision fallback to on-device OCR:', geminiErr);
+    }
+  }
+
   // 1. Native Mobile App (Android / iOS): Use Google ML Kit / Apple Vision for 99% accuracy!
   if (Capacitor.isNativePlatform()) {
     try {

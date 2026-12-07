@@ -18,6 +18,7 @@ import {
   Layers,
   Eye,
   Sun,
+  Settings,
   Moon,
   QrCode,
   PenTool,
@@ -54,7 +55,12 @@ import { PerspectiveCropper } from './components/PerspectiveCropper';
 import { OCRPanel } from './components/OCRPanel';
 import { QRScannerModal } from './components/QRScannerModal';
 import { SignatureModal } from './components/SignatureModal';
-import { extractSmartEntities, runLocalOCR } from './utils/ocrEngine';
+import {
+  extractSmartEntities,
+  getGeminiApiKey,
+  runLocalOCR,
+  setGeminiApiKey,
+} from './utils/ocrEngine';
 import { importPdfFileToPages } from './utils/pdfImporter';
 
 const FILTER_OPTIONS: { id: FilterMode; label: string; desc: string }[] = [
@@ -81,6 +87,8 @@ export function App() {
   const [showCropper, setShowCropper] = useState(false);
   const [showQrScanner, setShowQrScanner] = useState(false);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const [showAiSettings, setShowAiSettings] = useState(false);
+  const [geminiKeyInput, setGeminiKeyInput] = useState(() => getGeminiApiKey());
 
   const [processingStatus, setProcessingStatus] = useState<string | null>(null);
   const [showOriginalHold, setShowOriginalHold] = useState(false);
@@ -671,6 +679,21 @@ export function App() {
                 <Sun className="w-4 h-4 text-amber-400" />
               ) : (
                 <Moon className="w-4 h-4 text-indigo-600" />
+              )}
+            </button>
+
+            {/* AI Accuracy Settings */}
+            <button
+              onClick={() => {
+                setGeminiKeyInput(getGeminiApiKey());
+                setShowAiSettings(true);
+              }}
+              title="AI OCR Accuracy Settings (Free Gemini Vision)"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer relative"
+            >
+              <Settings className="w-4 h-4" />
+              {getGeminiApiKey() && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500" />
               )}
             </button>
 
@@ -1531,6 +1554,66 @@ export function App() {
             reprocessActivePageVisuals({ signature: sig ?? null });
           }}
         />
+      )}
+
+      {/* Free Gemini Vision AI Settings Modal */}
+      {showAiSettings && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-indigo-500" />
+                99% AI OCR Mode (Free Gemini)
+              </h3>
+              <button
+                onClick={() => setShowAiSettings(false)}
+                className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Add a free <strong>Google Gemini API Key</strong> from{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="text-indigo-600 dark:text-cyan-400 underline font-medium"
+              >
+                aistudio.google.com/apikey
+              </a>{' '}
+              to unlock 99% accuracy on handwriting, blurry photos, and tables. Saved locally on your device.
+            </p>
+            <input
+              type="password"
+              value={geminiKeyInput}
+              onChange={(e) => setGeminiKeyInput(e.target.value)}
+              placeholder="Paste AIza... Gemini API key (optional)"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                onClick={() => {
+                  setGeminiKeyInput('');
+                  setGeminiApiKey('');
+                  setShowAiSettings(false);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Clear Key
+              </button>
+              <button
+                onClick={() => {
+                  setGeminiApiKey(geminiKeyInput);
+                  setShowAiSettings(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                Save & Activate
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

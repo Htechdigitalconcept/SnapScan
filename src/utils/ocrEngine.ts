@@ -184,16 +184,19 @@ async function recognizeWithGemini(imageSrc: string): Promise<string> {
       const listData = await listRes.json();
       const available: Array<{ name: string; supportedGenerationMethods?: string[] }> =
         listData?.models || [];
-      const flashModel = available.find(
-        (m) =>
+      const candidates = available.filter((m) => {
+        const name = m.name.toLowerCase();
+        return (
           m.supportedGenerationMethods?.includes('generateContent') &&
-          m.name.toLowerCase().includes('flash')
-      );
-      const anyGenModel = available.find((m) =>
-        m.supportedGenerationMethods?.includes('generateContent')
-      );
-      const picked = flashModel || anyGenModel;
-      if (picked) {
+          !name.includes('tts') &&
+          !name.includes('audio') &&
+          !name.includes('image') &&
+          !name.includes('embedding') &&
+          !name.includes('aqa') &&
+          (name.includes('flash') || name.includes('pro'))
+        );
+      });
+      for (const picked of candidates.slice(0, 5)) {
         const out = await callModel(picked.name);
         if (out) return out;
       }

@@ -174,22 +174,16 @@ async function executeLocalOCR(
   lang: string = 'eng',
   onProgress?: (info: OCRProgress) => void
 ): Promise<OCRResult> {
-  // 0. Optional Free-Tier Gemini Vision AI (99% accuracy when key is configured & online)
-  if (getGeminiApiKey() && navigator.onLine) {
-    try {
-      onProgress?.({ status: 'Scanning with Gemini Vision AI...', progress: 45 });
-      const geminiText = await recognizeWithGemini(imageSrc);
-      if (geminiText.length > 0) {
-        onProgress?.({ status: 'Gemini AI scan complete!', progress: 100 });
-        return {
-          text: geminiText,
-          confidence: 99,
-          entities: extractSmartEntities(geminiText),
-        };
-      }
-    } catch (geminiErr) {
-      console.warn('Gemini Vision fallback to on-device OCR:', geminiErr);
-    }
+  // 0. Gemini Vision AI (Primary & Exclusive when API key is configured)
+  if (getGeminiApiKey()) {
+    onProgress?.({ status: 'Scanning with Gemini Vision AI...', progress: 45 });
+    const geminiText = await recognizeWithGemini(imageSrc);
+    onProgress?.({ status: 'Gemini AI scan complete!', progress: 100 });
+    return {
+      text: geminiText,
+      confidence: 99,
+      entities: extractSmartEntities(geminiText),
+    };
   }
 
   // 1. Native Mobile App (Android / iOS): Use Google ML Kit / Apple Vision for 99% accuracy!

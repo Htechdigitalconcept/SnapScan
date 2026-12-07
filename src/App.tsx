@@ -1459,9 +1459,14 @@ export function App() {
             <span>•</span>
             <span>
               Engineered by{' '}
-              <strong className="text-indigo-600 dark:text-indigo-400">
+              <a
+                href="https://htechdc.vercel.app/index.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
                 Htech Digital Concept
-              </strong>
+              </a>
             </span>
           </div>
           <div className="flex items-center gap-4">

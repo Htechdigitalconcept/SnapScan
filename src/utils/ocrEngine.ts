@@ -124,12 +124,13 @@ async function recognizeWithGemini(imageSrc: string): Promise<string> {
     }
   }
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest'];
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
   let lastErr: Error | null = null;
 
-  for (const model of models) {
+  const callModel = async (modelId: string): Promise<string | null> => {
+    const cleanId = modelId.replace(/^models\//, '');
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${cleanId}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -161,9 +162,44 @@ async function recognizeWithGemini(imageSrc: string): Promise<string> {
           .join('\n') || '';
       const cleaned = cleanExtractedText(text);
       if (cleaned) return cleaned;
-    } else {
-      lastErr = new Error(`Gemini ${model} error (${res.status})`);
+      return null;
     }
+
+    const errBody = await res.text().catch(() => '');
+    lastErr = new Error(`Gemini ${cleanId} error (${res.status}): ${errBody.slice(0, 140)}`);
+    return null;
+  };
+
+  for (const model of models) {
+    const out = await callModel(model);
+    if (out) return out;
+  }
+
+  // Auto-discover available Gemini models for this API key if hardcoded names 404
+  try {
+    const listRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (listRes.ok) {
+      const listData = await listRes.json();
+      const available: Array<{ name: string; supportedGenerationMethods?: string[] }> =
+        listData?.models || [];
+      const flashModel = available.find(
+        (m) =>
+          m.supportedGenerationMethods?.includes('generateContent') &&
+          m.name.toLowerCase().includes('flash')
+      );
+      const anyGenModel = available.find((m) =>
+        m.supportedGenerationMethods?.includes('generateContent')
+      );
+      const picked = flashModel || anyGenModel;
+      if (picked) {
+        const out = await callModel(picked.name);
+        if (out) return out;
+      }
+    }
+  } catch {
+    // ignore discovery error
   }
 
   throw lastErr || new Error('Gemini API returned empty response');

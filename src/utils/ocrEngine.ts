@@ -124,7 +124,7 @@ async function recognizeWithGemini(imageSrc: string): Promise<string> {
     }
   }
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest'];
   let lastErr: Error | null = null;
 
   for (const model of models) {

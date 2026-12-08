@@ -23,6 +23,8 @@ import {
   QrCode,
   PenTool,
   FileUp,
+  Menu,
+  X,
 } from 'lucide-react';
 import type {
   FilterMode,
@@ -89,6 +91,7 @@ export function App() {
   const [showSignatureModal, setShowSignatureModal] = useState(false);
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [geminiKeyInput, setGeminiKeyInput] = useState(() => getGeminiApiKey());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [processingStatus, setProcessingStatus] = useState<string | null>(null);
   const [showOriginalHold, setShowOriginalHold] = useState(false);
@@ -667,13 +670,13 @@ export function App() {
 
           {/* Right Header Controls */}
           <div className="flex items-center gap-2">
-            {/* Theme Toggle (Light / Dark) */}
+            {/* Theme Toggle (Light / Dark) - Desktop */}
             <button
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               title={
                 theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'
               }
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+              className="hidden sm:inline-flex p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -682,14 +685,14 @@ export function App() {
               )}
             </button>
 
-            {/* AI Accuracy Settings */}
+            {/* AI Accuracy Settings - Desktop */}
             <button
               onClick={() => {
                 setGeminiKeyInput(getGeminiApiKey());
                 setShowAiSettings(true);
               }}
               title="AI OCR Accuracy Settings (Free Gemini Vision)"
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer relative"
+              className="hidden sm:inline-flex p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer relative"
             >
               <Settings className="w-4 h-4" />
               {getGeminiApiKey() && (
@@ -841,15 +844,85 @@ export function App() {
                 </button>
                 <button
                   onClick={() => setShowCamera(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
                   <span>Scan Now</span>
                 </button>
               </>
             )}
+
+            {/* Mobile Hamburger Menu Button */}
+            <button
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle Menu"
+              className="sm:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="sm:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 space-y-2">
+            <button
+              onClick={() => {
+                fileInputRef.current?.click();
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm font-medium text-slate-800 dark:text-slate-100"
+            >
+              <Upload className="w-4 h-4 text-indigo-600 dark:text-cyan-400" />
+              Import Image or PDF
+            </button>
+            <button
+              onClick={() => {
+                setShowQrScanner(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm font-medium text-slate-800 dark:text-slate-100"
+            >
+              <QrCode className="w-4 h-4 text-emerald-500" />
+              QR & Barcode Scanner
+            </button>
+            <button
+              onClick={() => {
+                setGeminiKeyInput(getGeminiApiKey());
+                setShowAiSettings(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm font-medium text-slate-800 dark:text-slate-100"
+            >
+              <span className="flex items-center gap-2.5">
+                <Settings className="w-4 h-4 text-indigo-500" />
+                99% AI OCR Settings
+              </span>
+              {getGeminiApiKey() && (
+                <span className="text-[11px] font-semibold text-emerald-500">Active</span>
+              )}
+            </button>
+            <button
+              onClick={() => {
+                setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm font-medium text-slate-800 dark:text-slate-100"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-4 h-4 text-amber-400" />
+                  Switch to Light Mode
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-indigo-600" />
+                  Switch to Dark Mode
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Global Processing Modal */}
@@ -1450,8 +1523,8 @@ export function App() {
       )}
 
       {/* Commercial Branded Footer */}
-      <footer className="mt-auto border-t border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-950/60 py-4 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="mt-auto border-t border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-950/60 py-5 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-800 dark:text-slate-200">
               SnapScan AI

@@ -14,6 +14,9 @@ import {
   Calendar,
   DollarSign,
   RefreshCw,
+  FileSpreadsheet,
+  Send,
+  Tag,
 } from 'lucide-react';
 import { SUPPORTED_OCR_LANGS } from '../types';
 import type { ScanPage } from '../types';
@@ -24,14 +27,30 @@ import {
   smartFormatParagraphs,
 } from '../utils/ocrEngine';
 import type { OCRProgress } from '../utils/ocrEngine';
+import {
+  aiAskDocument,
+  aiAutoClassifyAndName,
+  aiExtractTableToCsv,
+  aiProofreadAndFormat,
+  aiTranslateText,
+} from '../utils/geminiAssistant';
 
 interface OCRPanelProps {
   page: ScanPage;
   onUpdatePage: (updates: Partial<ScanPage>) => void;
+  onRenameDoc?: (title: string, tag: string) => void;
 }
 
-export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
+export const OCRPanel: React.FC<OCRPanelProps> = ({
+  page,
+  onUpdatePage,
+  onRenameDoc,
+}) => {
   const [isRunning, setIsRunning] = useState(false);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [translateLang, setTranslateLang] = useState('French');
+  const [askInput, setAskInput] = useState('');
+  const [askAnswer, setAskAnswer] = useState<string | null>(null);
   const [progress, setProgress] = useState<OCRProgress | null>(null);
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -288,6 +307,168 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({ page, onUpdatePage }) => {
           </div>
         )}
       </div>
+
+      {/* Gemini AI Power Tools (Proofread, Translate, To Excel, Auto-Name, Ask AI) */}
+      {page.ocrText && (
+        <div className="px-4 py-3 bg-slate-50/80 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={async () => {
+                setAiBusy('Proofreading...');
+                setErrorMsg(null);
+                try {
+                  const improved = await aiProofreadAndFormat(page.ocrText);
+                  onUpdatePage({
+                    ocrText: improved,
+                    entities: extractSmartEntities(improved),
+                  });
+                } catch (e: unknown) {
+                  setErrorMsg(e instanceof Error ? e.message : 'AI Proofread failed');
+                } finally {
+                  setAiBusy(null);
+                }
+              }}
+              disabled={Boolean(aiBusy)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+              {aiBusy === 'Proofreading...' ? 'Fixing...' : 'AI Proofread'}
+            </button>
+
+            <button
+              onClick={async () => {
+                setAiBusy('Exporting CSV...');
+                setErrorMsg(null);
+                try {
+                  const csv = await aiExtractTableToCsv(page.ocrText);
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `snapscan-table-${Date.now()}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch (e: unknown) {
+                  setErrorMsg(e instanceof Error ? e.message : 'CSV export failed');
+                } finally {
+                  setAiBusy(null);
+                }
+              }}
+              disabled={Boolean(aiBusy)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
+              {aiBusy === 'Exporting CSV...' ? 'Extracting...' : 'To Excel (.csv)'}
+            </button>
+
+            {onRenameDoc && (
+              <button
+                onClick={async () => {
+                  setAiBusy('Naming...');
+                  setErrorMsg(null);
+                  try {
+                    const { title, tag } = await aiAutoClassifyAndName(page.ocrText);
+                    onRenameDoc(title, tag);
+                  } catch (e: unknown) {
+                    setErrorMsg(e instanceof Error ? e.message : 'Auto-name failed');
+                  } finally {
+                    setAiBusy(null);
+                  }
+                }}
+                disabled={Boolean(aiBusy)}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                <Tag className="w-3.5 h-3.5 text-amber-500" />
+                {aiBusy === 'Naming...' ? 'Naming...' : 'Auto-Name'}
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 ml-auto">
+              <select
+                value={translateLang}
+                onChange={(e) => setTranslateLang(e.target.value)}
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-700 dark:text-slate-200"
+              >
+                {['English', 'French', 'Spanish', 'Yoruba', 'Hausa', 'Igbo', 'Arabic', 'German'].map(
+                  (l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  )
+                )}
+              </select>
+              <button
+                onClick={async () => {
+                  setAiBusy('Translating...');
+                  setErrorMsg(null);
+                  try {
+                    const translated = await aiTranslateText(page.ocrText, translateLang);
+                    onUpdatePage({
+                      ocrText: translated,
+                      entities: extractSmartEntities(translated),
+                    });
+                  } catch (e: unknown) {
+                    setErrorMsg(e instanceof Error ? e.message : 'Translation failed');
+                  } finally {
+                    setAiBusy(null);
+                  }
+                }}
+                disabled={Boolean(aiBusy)}
+                className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {aiBusy === 'Translating...' ? '...' : 'Translate'}
+              </button>
+            </div>
+          </div>
+
+          {/* Ask AI About This Document */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!askInput.trim() || aiBusy) return;
+              setAiBusy('Thinking...');
+              setErrorMsg(null);
+              try {
+                const ans = await aiAskDocument(page.ocrText, askInput.trim());
+                setAskAnswer(ans);
+                setAskInput('');
+              } catch (err: unknown) {
+                setErrorMsg(err instanceof Error ? err.message : 'Ask AI failed');
+              } finally {
+                setAiBusy(null);
+              }
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <input
+              type="text"
+              value={askInput}
+              onChange={(e) => setAskInput(e.target.value)}
+              placeholder="Ask AI anything about this document (e.g. Total due?)"
+              className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={!askInput.trim() || Boolean(aiBusy)}
+              className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
+
+          {askAnswer && (
+            <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 text-xs text-slate-800 dark:text-slate-200 flex items-start justify-between gap-2">
+              <span className="leading-relaxed">{askAnswer}</span>
+              <button
+                onClick={() => setAskAnswer(null)}
+                className="text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Bottom Smart Actions Bar */}
       <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">

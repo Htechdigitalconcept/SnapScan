@@ -1544,6 +1544,16 @@ export function App() {
                 <OCRPanel
                   page={activePage}
                   onUpdatePage={(updates) => updateActivePage(updates)}
+                  onRenameDoc={(title, tag) => {
+                    if (!activeDoc) return;
+                    setDocuments((prev) =>
+                      prev.map((d) =>
+                        d.id === activeDoc.id
+                          ? { ...d, title, tags: [tag], updatedAt: Date.now() }
+                          : d
+                      )
+                    );
+                  }}
                 />
               )}
             </div>

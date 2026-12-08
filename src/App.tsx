@@ -92,6 +92,13 @@ export function App() {
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [geminiKeyInput, setGeminiKeyInput] = useState(() => getGeminiApiKey());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 80);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const [processingStatus, setProcessingStatus] = useState<string | null>(null);
   const [showOriginalHold, setShowOriginalHold] = useState(false);
@@ -614,8 +621,45 @@ export function App() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+      {/* Sticky Scroll-Only Header (Logo + Install App) */}
+      {isScrolled && !activeDoc && (
+        <div className="fixed top-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/80 shadow-sm">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                <Sparkles className="w-4 h-4 text-white" />
+              </div>
+              <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white">
+                SnapScan AI
+              </span>
+            </div>
+            {installPromptEvent ? (
+              <button
+                onClick={async () => {
+                  const promptEvt = installPromptEvent as unknown as {
+                    prompt: () => Promise<void>;
+                  };
+                  await promptEvt.prompt();
+                  setInstallPromptEvent(null);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 cursor-pointer"
+              >
+                Install App
+              </button>
+            ) : (
+              <button
+                onClick={() => setShowCamera(true)}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 text-white text-xs font-semibold shadow-md shadow-indigo-600/25 cursor-pointer"
+              >
+                Scan Now
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Global Top Commercial Navbar */}
-      <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/80">
+      <header className={`sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/80 transition-opacity duration-200 ${isScrolled && !activeDoc ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {activeDoc ? (
@@ -708,21 +752,6 @@ export function App() {
               >
                 <QrCode className="w-4 h-4 text-indigo-600 dark:text-cyan-400" />
                 <span>QR / Barcode</span>
-              </button>
-            )}
-
-            {installPromptEvent && !activeDoc && (
-              <button
-                onClick={async () => {
-                  const promptEvt = installPromptEvent as unknown as {
-                    prompt: () => Promise<void>;
-                  };
-                  await promptEvt.prompt();
-                  setInstallPromptEvent(null);
-                }}
-                className="px-3 py-2 rounded-xl bg-indigo-600/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-600/25 transition cursor-pointer"
-              >
-                Install App
               </button>
             )}
 

@@ -57,6 +57,7 @@ import { PerspectiveCropper } from './components/PerspectiveCropper';
 import { OCRPanel } from './components/OCRPanel';
 import { QRScannerModal } from './components/QRScannerModal';
 import { SignatureModal } from './components/SignatureModal';
+import { LandingPage } from './components/LandingPage';
 import {
   extractSmartEntities,
   getGeminiApiKey,
@@ -92,6 +93,7 @@ export function App() {
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [geminiKeyInput, setGeminiKeyInput] = useState(() => getGeminiApiKey());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showAboutPage, setShowAboutPage] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
@@ -743,6 +745,16 @@ export function App() {
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500" />
               )}
             </button>
+
+            {/* About / How It Works */}
+            {!activeDoc && (
+              <button
+                onClick={() => setShowAboutPage(true)}
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+              >
+                <span>About</span>
+              </button>
+            )}
 
             {/* QR & Barcode Quick Button */}
             {!activeDoc && (
@@ -1731,6 +1743,16 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+      {/* Dedicated About / Landing Page */}
+      {showAboutPage && (
+        <LandingPage
+          onClose={() => setShowAboutPage(false)}
+          onStartScanning={() => {
+            setShowAboutPage(false);
+            setShowCamera(true);
+          }}
+        />
       )}
     </div>
   );

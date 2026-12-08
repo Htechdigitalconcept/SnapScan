@@ -7,6 +7,7 @@ async function callGeminiText(prompt: string): Promise<string> {
   }
 
   const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastErr = '';
   for (const model of models) {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -26,6 +27,8 @@ async function callGeminiText(prompt: string): Promise<string> {
           .join('\n')
           .trim() || '';
       if (text) return text;
+    } else {
+      lastErr = `${model} (${res.status})`;
     }
   }
 
@@ -72,7 +75,11 @@ async function callGeminiText(prompt: string): Promise<string> {
     }
   }
 
-  throw new Error('Gemini AI request failed. Please check your API key.');
+  throw new Error(
+    lastErr
+      ? `Gemini AI error: ${lastErr}. If 429, wait a few seconds and retry.`
+      : 'Gemini AI request failed. Please check your API key.'
+  );
 }
 
 export async function aiAutoClassifyAndName(

@@ -40,7 +40,7 @@ async function callGeminiText(prompt: string): Promise<string> {
     const listData = await listRes.json();
     const available: Array<{ name: string; supportedGenerationMethods?: string[] }> =
       listData?.models || [];
-    const picked = available.find((m) => {
+    const candidates = available.filter((m) => {
       const n = m.name.toLowerCase();
       return (
         m.supportedGenerationMethods?.includes('generateContent') &&
@@ -48,10 +48,11 @@ async function callGeminiText(prompt: string): Promise<string> {
         !n.includes('audio') &&
         !n.includes('image') &&
         !n.includes('embedding') &&
+        !n.includes('aqa') &&
         (n.includes('flash') || n.includes('pro'))
       );
     });
-    if (picked) {
+    for (const picked of candidates.slice(0, 5)) {
       const cleanId = picked.name.replace(/^models\//, '');
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${cleanId}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -71,6 +72,8 @@ async function callGeminiText(prompt: string): Promise<string> {
             .join('\n')
             .trim() || '';
         if (text) return text;
+      } else {
+        lastErr = `${cleanId} (${res.status})`;
       }
     }
   }

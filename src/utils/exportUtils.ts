@@ -4,7 +4,7 @@ import { loadImage } from './imageProcessor';
 
 /**
  * Exports a single or multi-page scanned document as a crisp A4 PDF.
- * Embeds an optional invisible searchable text layer when OCR text exists!
+ * Embeds both searchable (invisible) text and visible extracted text!
  */
 export async function exportDocumentToPDF(
   doc: ScanDocument,
@@ -53,18 +53,117 @@ export async function exportDocumentToPDF(
       pdf.addImage(imgSrc, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
     }
 
-    // Add invisible searchable text layer if OCR has been run on this page
+    // Add selectable OCR text layer: invisible searchable text + visible readable text under image
     if (includeSearchableText && page.ocrText.trim()) {
+      const textMargin = 8;
+      const textW = pageW - textMargin * 2;
+      const linesInvisible = pdf.splitTextToSize(page.ocrText, textW);
+      pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8);
       pdf.setTextColor(255, 255, 255);
-      const lines = pdf.splitTextToSize(page.ocrText, pageW - 20);
-      // Render invisibly behind/underneath using renderingMode 'invisible' if supported or tiny clipped text
-      pdf.text(lines.slice(0, 65), 10, 12, { renderingMode: 'invisible' as never });
+      pdf.text(linesInvisible.slice(0, 120), textMargin, 10, { renderingMode: 'invisible' as never });
+      // Visible text block below image so user sees the extracted content
+      pdf.setTextColor(15, 23, 42);
+      pdf.setFontSize(7);
+      const visibleLines = pdf.splitTextToSize(page.ocrText, textW);
+      pdf.text(visibleLines.slice(0, 150), textMargin, 130, { maxWidth: textW });
     }
   }
 
   const safeName = sanitizeFilename(doc.title || 'SnapScan-Document');
   pdf.save(`${safeName}.pdf`);
+}
+
+/**
+ * Exports ONLY the scanned OCR text as a clean, selectable-text PDF.
+ * Perfect for notes/documents where the user wants editable/searchable text
+ * instead of (or in addition to) the scanned page images.
+ */
+export function exportScannedTextToPDF(doc: ScanDocument): void {
+  if (!doc.pages.length) return;
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const margin = 18;
+  const lineHeight = 6;
+  let y = margin;
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageH - margin) {
+      pdf.addPage('a4', 'portrait');
+      y = margin;
+    }
+  };
+
+  // Title header
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(18);
+  pdf.setTextColor(30, 27, 75);
+  const titleLines = pdf.splitTextToSize(
+    doc.title || 'SnapScan Document',
+    pageW - margin * 2
+  );
+  ensureSpace(titleLines.length * 8 + 10);
+  pdf.text(titleLines, margin, y);
+  y += titleLines.length * 8;
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(9);
+  pdf.setTextColor(120, 120, 140);
+  pdf.text(
+    `Scanned text • ${doc.pages.length} page(s) • ${new Date().toLocaleString()} • SnapScan AI`,
+    margin,
+    y
+  );
+  y += 4;
+  pdf.setDrawColor(200, 200, 220);
+  pdf.line(margin, y, pageW - margin, y);
+  y += 8;
+
+  // Body: one section per scanned page
+  doc.pages.forEach((p, idx) => {
+    if (doc.pages.length > 1) {
+      ensureSpace(14);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      pdf.setTextColor(49, 46, 129);
+      pdf.text(`Page ${idx + 1}`, margin, y);
+      y += 7;
+    }
+
+    const body =
+      p.ocrText?.trim() || '(No text extracted on this page yet — run Re-Scan Text first.)';
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(11);
+    pdf.setTextColor(20, 20, 30);
+    const wrapped = pdf.splitTextToSize(body, pageW - margin * 2);
+    for (const line of wrapped) {
+      ensureSpace(lineHeight);
+      pdf.text(line, margin, y);
+      y += lineHeight;
+    }
+    y += 6;
+  });
+
+  // Footer page numbers
+  const total = pdf.getNumberOfPages();
+  for (let i = 1; i <= total; i++) {
+    pdf.setPage(i);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.setTextColor(150, 150, 170);
+    pdf.text(`Page ${i} of ${total}`, pageW / 2, pageH - 10, { align: 'center' });
+  }
+
+  const safeName = sanitizeFilename(doc.title || 'SnapScan-Document');
+  pdf.save(`${safeName}-text.pdf`);
 }
 
 export function exportDocumentToTXT(doc: ScanDocument): void {

@@ -1422,7 +1422,7 @@ export function App() {
                         + Page / PDF
                       </button>
                       <button
-                        onClick={() => exportDocumentToPDF(activeDoc)}
+                        onClick={() => exportDocumentToPDF(activeDoc, { includeSearchableText: true })}
                         className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />

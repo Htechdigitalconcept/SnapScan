@@ -746,13 +746,13 @@ export function App() {
               )}
             </button>
 
-            {/* About / How It Works */}
+            {/* User Guide / How It Works */}
             {!activeDoc && (
               <button
                 onClick={() => setShowAboutPage(true)}
                 className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
               >
-                <span>About</span>
+                <span>User Guide</span>
               </button>
             )}
 
@@ -916,6 +916,16 @@ export function App() {
             >
               <Upload className="w-4 h-4 text-indigo-600 dark:text-cyan-400" />
               Import Image or PDF
+            </button>
+            <button
+              onClick={() => {
+                setShowAboutPage(true);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm font-medium text-slate-800 dark:text-slate-100"
+            >
+              <FileText className="w-4 h-4 text-indigo-500" />
+              User Guide & Features
             </button>
             <button
               onClick={() => {

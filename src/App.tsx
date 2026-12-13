@@ -1421,6 +1421,13 @@ export function App() {
                         <Plus className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                         + Page / PDF
                       </button>
+                      <button
+                        onClick={() => exportDocumentToPDF(activeDoc)}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                        Save PDF ({activeDoc.pages.length})
+                      </button>
                     </div>
                   </div>
 

@@ -1321,6 +1321,40 @@ export function App() {
             </button>
           </div>
 
+          {/* Mobile Top Multi-Page Strip (always visible without scrolling) */}
+          <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
+            {activeDoc.pages.map((p, idx) => (
+              <button
+                key={p.id}
+                onClick={() => setActivePageIndex(idx)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  idx === activePageIndex
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                Page {idx + 1}
+              </button>
+            ))}
+            <button
+              onClick={() => addPageInputRef.current?.click()}
+              className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-indigo-500" />
+              Page
+            </button>
+            {activeDoc.pages.length > 1 && (
+              <button
+                onClick={handleBatchExtractAllPages}
+                disabled={batchOcrRunning}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {batchOcrRunning ? 'Scanning...' : 'OCR All'}
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
             {/* LEFT COLUMN: Document Preview, Crop, E-Sign, Filters & Multi-Page Strip */}
             <div

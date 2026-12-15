@@ -113,6 +113,7 @@ export function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfToWordInputRef = useRef<HTMLInputElement | null>(null);
   const addPageInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sync Light/Dark mode class onto <html>
@@ -1687,6 +1688,55 @@ export function App() {
           if (e.target.files?.length) {
             handleFilesSelected(Array.from(e.target.files), null);
             e.target.value = '';
+          }
+        }}
+      />
+
+      <input
+        ref={pdfToWordInputRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          setProcessingStatus(`Converting "${file.name}" to Word (.doc)...`);
+          try {
+            const pdfPages = await importPdfFileToPages(file, (curr, total) => {
+              setProcessingStatus(`Extracting page ${curr} of ${total} for Word...`);
+            });
+            const pages: ScanPage[] = [];
+            for (const pg of pdfPages) {
+              let text = pg.embeddedText?.trim() || '';
+              if (!text) {
+                const ocr = await runLocalOCR(pg.imageDataUrl, 'eng');
+                text = ocr.text;
+              }
+              const built = await buildScanPageFromDataUrl(
+                pg.imageDataUrl,
+                'original',
+                text
+              );
+              pages.push(built);
+            }
+            const doc: ScanDocument = {
+              id: `doc_${Date.now()}`,
+              title: file.name.replace(/\.pdf$/i, '') || 'Converted Document',
+              pages,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              tags: ['PDF to Word'],
+            };
+            exportDocumentToWord(doc);
+          } catch (err: unknown) {
+            alert(
+              `Could not convert PDF to Word: ${
+                err instanceof Error ? err.message : 'Unknown error'
+              }`
+            );
+          } finally {
+            setProcessingStatus(null);
           }
         }}
       />

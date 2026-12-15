@@ -1042,6 +1042,14 @@ export function App() {
                 </button>
 
                 <button
+                  onClick={() => pdfToWordInputRef.current?.click()}
+                  className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-blue-500/25 hover:bg-blue-500/35 dark:bg-blue-600/25 dark:hover:bg-blue-600/35 border border-blue-300/30 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-blue-200" />
+                  PDF → Word (.doc)
+                </button>
+
+                <button
                   onClick={() => setShowQrScanner(true)}
                   className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 dark:bg-slate-800 dark:hover:bg-slate-700 border border-white/20 dark:border-slate-700 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
                 >

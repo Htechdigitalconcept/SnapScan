@@ -58,6 +58,7 @@ import { OCRPanel } from './components/OCRPanel';
 import { QRScannerModal } from './components/QRScannerModal';
 import { SignatureModal } from './components/SignatureModal';
 import { LandingPage } from './components/LandingPage';
+import { PdfEditorModal } from './components/PdfEditorModal';
 import {
   extractSmartEntities,
   getGeminiApiKey,
@@ -94,6 +95,7 @@ export function App() {
   const [geminiKeyInput, setGeminiKeyInput] = useState(() => getGeminiApiKey());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showAboutPage, setShowAboutPage] = useState(false);
+  const [showPdfEditor, setShowPdfEditor] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
@@ -1438,6 +1440,14 @@ export function App() {
                       </button>
 
                       <button
+                        onClick={() => setShowPdfEditor(true)}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 hover:bg-indigo-500/20 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition cursor-pointer"
+                      >
+                        <FileText className="w-4 h-4" />
+                        Edit PDF
+                      </button>
+
+                      <button
                         onClick={() =>
                           reprocessActivePageVisuals({
                             rotation: (activePage.rotation + 90) % 360,
@@ -1802,6 +1812,21 @@ export function App() {
           onStartScanning={() => {
             setShowAboutPage(false);
             setShowCamera(true);
+          }}
+        />
+      )}
+
+      {/* Interactive PDF Editor Modal */}
+      {showPdfEditor && activePage && (
+        <PdfEditorModal
+          imageSrc={activePage.processedDataUrl}
+          onClose={() => setShowPdfEditor(false)}
+          onApply={(editedDataUrl) => {
+            updateActivePage({
+              processedDataUrl: editedDataUrl,
+              originalDataUrl: editedDataUrl,
+            });
+            setShowPdfEditor(false);
           }}
         />
       )}

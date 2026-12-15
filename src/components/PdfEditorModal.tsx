@@ -15,7 +15,7 @@ interface PdfEditorModalProps {
   onApply: (editedDataUrl: string) => void;
 }
 
-type ToolMode = 'pen' | 'highlight' | 'text' | 'whiteout';
+type ToolMode = 'pen' | 'highlight' | 'text' | 'whiteout' | 'replace';
 
 export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
   imageSrc,
@@ -28,6 +28,7 @@ export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
   const [textInput, setTextInput] = useState('');
   const [fontSize, setFontSize] = useState(22);
   const [isDrawing, setIsDrawing] = useState(false);
+  const [replaceStart, setReplaceStart] = useState<{ x: number; y: number } | null>(null);
   const [history, setHistory] = useState<ImageData[]>([]);
 
   useEffect(() => {
@@ -82,6 +83,12 @@ export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
     if (!canvas || !ctx) return;
     const { x, y } = getCoords(e);
 
+    if (tool === 'replace') {
+      setReplaceStart({ x, y });
+      setIsDrawing(true);
+      return;
+    }
+
     if (tool === 'text') {
       const txt = textInput.trim() || window.prompt('Enter text to place on page:') || '';
       if (!txt) return;
@@ -117,7 +124,7 @@ export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
+    if (!isDrawing || tool === 'replace') return;
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     const { x, y } = getCoords(e);
@@ -125,10 +132,42 @@ export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
     ctx.stroke();
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
     setIsDrawing(false);
-    const ctx = canvasRef.current?.getContext('2d');
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+
+    if (tool === 'replace' && replaceStart && canvas && ctx) {
+      const end = getCoords(e);
+      const rx = Math.min(replaceStart.x, end.x);
+      const ry = Math.min(replaceStart.y, end.y);
+      const rw = Math.max(20, Math.abs(end.x - replaceStart.x));
+      const rh = Math.max(16, Math.abs(end.y - replaceStart.y));
+      setReplaceStart(null);
+
+      const newTxt =
+        textInput.trim() || window.prompt('Enter replacement text:') || '';
+      if (!newTxt) return;
+
+      // Sample background pixel at top-left corner of selection
+      const px = ctx.getImageData(Math.max(0, Math.floor(rx)), Math.max(0, Math.floor(ry)), 1, 1).data;
+      const bg = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.fillStyle = color;
+      const fitSize = Math.max(12, Math.min(rh * 0.78, 48));
+      ctx.font = `600 ${fitSize}px sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(newTxt, rx + 4, ry + rh / 2);
+      ctx.restore();
+      pushHistory();
+      setTextInput('');
+      return;
+    }
+
     ctx?.restore();
     pushHistory();
   };
@@ -138,6 +177,17 @@ export const PdfEditorModal: React.FC<PdfEditorModalProps> = ({
       {/* Top Toolbar */}
       <div className="bg-slate-900 border-b border-slate-800 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => setTool('replace')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              tool === 'replace'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            <Type className="w-3.5 h-3.5" />
+            Smart Edit Text
+          </button>
           <button
             onClick={() => setTool('text')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${

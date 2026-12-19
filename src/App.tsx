@@ -1882,7 +1882,6 @@ export function App() {
           onApply={(editedDataUrl) => {
             updateActivePage({
               processedDataUrl: editedDataUrl,
-              originalDataUrl: editedDataUrl,
             });
             setShowPdfEditor(false);
           }}

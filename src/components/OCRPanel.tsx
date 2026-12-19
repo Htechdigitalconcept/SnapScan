@@ -347,7 +347,7 @@ export const OCRPanel: React.FC<OCRPanelProps> = ({
                   a.href = url;
                   a.download = `snapscan-table-${Date.now()}.csv`;
                   a.click();
-                  URL.revokeObjectURL(url);
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                 } catch (e: unknown) {
                   setErrorMsg(e instanceof Error ? e.message : 'CSV export failed');
                 } finally {
